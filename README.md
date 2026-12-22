@@ -63,6 +63,16 @@ Las coordenadas son píxeles: eje 0 = `y` (fila), eje 1 = `x` (columna).
 `cargar` lanza `FileNotFoundError` si falta un archivo y `ValueError` si el HDU primario no es una
 imagen 2D.
 
+### `psi_lab.lab2.contraste`
+
+| Función | Entrada | Salida |
+|---|---|---|
+| `estiramiento(img, modo, gamma=1.0)` | `img`: arreglo de valores finitos (Jy/beam en los campos). `modo`: `lineal`, `gamma`, `log` o `ecualizacion`. `gamma > 0`, solo en modo `gamma` | Arreglo `float64` en [0, 1], sin unidad, con la forma de `img` |
+
+Sirve para mostrar la imagen, no para medir: en general no conserva cocientes de flujo. Una imagen
+constante devuelve ceros. La ecualización usa 256 bins y asigna a cada píxel la fracción acumulada
+de píxeles hasta su bin. Un modo desconocido, `gamma <= 0` o valores no finitos lanzan `ValueError`.
+
 ## Estructura
 
 ```
