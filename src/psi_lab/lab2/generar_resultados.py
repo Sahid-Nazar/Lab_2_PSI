@@ -9,6 +9,7 @@ import numpy as np
 from astropy.io import fits
 
 from psi_lab.lab2.datos import NOMBRES, cargar
+from psi_lab.lab2.filtrado import convolucion, kernel_gaussiano, kernel_promedio, mediana
 
 
 def escribir_sinteticos(carpeta, lado=64, semilla=0):
@@ -38,6 +39,45 @@ def escribir_tabla_datos(datos, ruta):
             )
 
 
+def medir_filtros(anchos=(3, 7), fwhm=5.0, pico=10.0, lado=65):
+    """Pico y suma de una gaussiana sintetica antes y despues de cada filtro.
+
+    fwhm: ancho en pixeles, del orden del haz. El nucleo gaussiano usa sigma = n / 4,
+    para que la ventana cubra dos sigma a cada lado.
+    """
+    y, x = np.indices((lado, lado)) - lado // 2
+    sigma = fwhm / (2 * np.sqrt(2 * np.log(2)))
+    fuente = pico * np.exp(-(x**2 + y**2) / (2 * sigma**2))
+    filas = [("original", 1, fuente)]
+    for n in anchos:
+        filas.append(("gaussiano", n, convolucion(fuente, kernel_gaussiano(n / 4, n))))
+        filas.append(("promedio", n, convolucion(fuente, kernel_promedio(n))))
+        filas.append(("mediana", n, mediana(fuente, n)))
+    return [
+        {
+            "filtro": nombre,
+            "ancho": n,
+            "pico": salida.max(),
+            "suma": salida.sum(),
+            "pico_relativo": salida.max() / fuente.max(),
+            "suma_relativa": salida.sum() / fuente.sum(),
+        }
+        for nombre, n, salida in filas
+    ]
+
+
+def escribir_tabla_filtros(ruta):
+    """Escribe en CSV la tabla de medir_filtros."""
+    filas = medir_filtros()
+    with open(ruta, "w", newline="", encoding="utf-8") as archivo:
+        escritor = csv.DictWriter(archivo, fieldnames=list(filas[0]), lineterminator="\n")
+        escritor.writeheader()
+        for fila in filas:
+            escritor.writerow(
+                {k: f"{v:.4f}" if isinstance(v, float) else v for k, v in fila.items()}
+            )
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="psi-lab2", description=__doc__)
     parser.add_argument("--datos", default="data", help="carpeta con los seis FITS")
@@ -58,7 +98,8 @@ def main(argv=None):
     tablas = Path(args.salida) / "tablas"
     tablas.mkdir(parents=True, exist_ok=True)
     escribir_tabla_datos(datos, tablas / "datos.csv")
-    print("Tabla guardada en", tablas / "datos.csv")
+    escribir_tabla_filtros(tablas / "T3_filtros.csv")
+    print("Tablas guardadas en", tablas)
     return 0
 
 

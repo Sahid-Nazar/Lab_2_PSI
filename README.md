@@ -73,6 +73,18 @@ Sirve para mostrar la imagen, no para medir: en general no conserva cocientes de
 constante devuelve ceros. La ecualización usa 256 bins y asigna a cada píxel la fracción acumulada
 de píxeles hasta su bin. Un modo desconocido, `gamma <= 0` o valores no finitos lanzan `ValueError`.
 
+### `psi_lab.lab2.filtrado`
+
+| Función | Entrada | Salida |
+|---|---|---|
+| `convolucion(img, kernel)` | `img` 2D; `kernel` 2D de lados impares | Arreglo `float64` con la forma y las unidades de `img` (si el núcleo no tiene unidad) |
+| `kernel_gaussiano(sigma, n)` | `sigma > 0` en píxeles; `n` entero impar | Arreglo `n x n` que suma 1 |
+| `kernel_promedio(n)` | `n` entero impar | Arreglo `n x n` que suma 1 |
+| `mediana(img, n)` | `img` 2D; `n` entero impar | Arreglo `float64` con la forma y las unidades de `img` |
+
+El borde se refleja sin repetir el píxel extremo (`np.pad`, modo `reflect`). Un tamaño par, un
+`sigma` no positivo o un arreglo que no sea 2D lanzan `ValueError`.
+
 ## Estructura
 
 ```
