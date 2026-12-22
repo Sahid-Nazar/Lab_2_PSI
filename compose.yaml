@@ -1,0 +1,17 @@
+services:
+  # pruebas unitarias y de integracion, sin datos reales
+  tests:
+    build:
+      context: .
+      target: dev
+    image: psi-lab2:dev
+
+  # regenera figuras y tablas; LAB2_DATOS es la carpeta con los FITS
+  lab2:
+    build:
+      context: .
+      target: runtime
+    image: psi-lab2:runtime
+    volumes:
+      - ${LAB2_DATOS:-./data}:/app/data:ro
+      - ./resultados:/app/resultados
