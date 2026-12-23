@@ -27,6 +27,8 @@ where = ["src"]
 testpaths = ["tests"]
 # permite el mismo nombre de archivo en unit/ e integration/
 addopts = "--import-mode=importlib"
+# para importar el simulador de campos de las pruebas
+pythonpath = ["tests/lab2"]
 
 [tool.ruff]
 line-length = 100

@@ -134,6 +134,18 @@ la contiene. Las máscaras pueden venir como booleanos o como ceros y unos.
 `theta` es el ángulo de la **normal** a la recta, medido desde `+x` hacia `+y` (hacia abajo), y
 `rho = x*cos(theta) + y*sin(theta)`. Los bins de `rho` miden un poco menos de 1 píxel.
 
+### `psi_lab.lab2.catalogo`
+
+| Función | Entrada | Salida |
+|---|---|---|
+| `medir_haz(haz)` | `haz` 2D con el pico en el centro del lóbulo principal | `Haz(fwhm, radio_lobulos, amplitud_lobulos, estampa)`: píxeles, píxeles, fracción del pico y recorte del haz |
+| `inyectar(imagen, haz, haz_primario, y, x, flujo)` | Imagen y haz primario de igual forma; `(y, x)` en píxeles, puede ser fraccionario; `flujo` intrínseco en Jy/beam | Copia de `imagen` (`float64`) con la fuente agregada, de pico `flujo * P(y, x)` |
+| `detectar_compactas(imagen, haz, haz_primario, umbral_sigma=5.0, excluir=None)` | `excluir`: máscara booleana donde no se buscan fuentes | Arreglo `(N, 3)` con `y`, `x`, flujo intrínseco, de mayor a menor flujo; `(0, 3)` si no hay |
+
+`detectar_compactas` toma el máximo del residuo, ajusta posición y amplitud del haz, lo resta con sus
+lóbulos y repite hasta bajar de `umbral_sigma * sigma_mad`. El ajuste pondera los píxeles según la
+correlación del ruido, que en una imagen restaurada tiene la forma del lóbulo principal.
+
 ## Estructura
 
 ```
