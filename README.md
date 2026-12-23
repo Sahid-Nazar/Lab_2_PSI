@@ -85,6 +85,17 @@ de píxeles hasta su bin. Un modo desconocido, `gamma <= 0` o valores no finitos
 El borde se refleja sin repetir el píxel extremo (`np.pad`, modo `reflect`). Un tamaño par, un
 `sigma` no positivo o un arreglo que no sea 2D lanzan `ValueError`.
 
+### `psi_lab.lab2.umbral`
+
+| Función | Entrada | Salida |
+|---|---|---|
+| `sigma_mad(img, mascara=None)` | `img` de valores finitos; `mascara` booleana con la misma forma (solo entran los `True`) | `float`: `1.4826 * mediana(\|x - mediana(x)\|)`, en las unidades de `img` |
+| `umbral_otsu(img)` | `img` de valores finitos | `float` en las unidades de `img`: el corte que maximiza la varianza entre clases (256 bins) |
+| `binarizar(img, umbral)` | `img`; `umbral` en sus unidades | Arreglo booleano `img >= umbral` |
+
+Si la imagen es constante, `umbral_otsu` devuelve ese valor. Una máscara que no sea booleana, que
+tenga otra forma o que no seleccione nada, y los valores no finitos, lanzan `ValueError`.
+
 ## Estructura
 
 ```
