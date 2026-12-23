@@ -124,6 +124,16 @@ El ángulo 0 apunta hacia `+x` y `π/2` hacia `+y` (hacia abajo). Fuera de la im
 `False` al dilatar y `True` al erosionar, así la apertura queda contenida en la máscara y el cierre
 la contiene. Las máscaras pueden venir como booleanos o como ceros y unos.
 
+### `psi_lab.lab2.hough`
+
+| Función | Entrada | Salida |
+|---|---|---|
+| `hough(mascara, n_angulos=180)` | `mascara` 2D booleana; `n_angulos` entero positivo | `(acumulador, rhos, angulos)`: acumulador entero de forma `(len(rhos) - 1, n_angulos)`; `rhos` son los bordes de los bins en píxeles, en `[-d, d]` con `d` la diagonal; `angulos` en radianes, en `[0, π)` |
+| `recta_principal(acumulador, rhos, angulos)` | La salida de `hough` | `(rho, theta)` de la recta más votada: píxeles y radianes |
+
+`theta` es el ángulo de la **normal** a la recta, medido desde `+x` hacia `+y` (hacia abajo), y
+`rho = x*cos(theta) + y*sin(theta)`. Los bins de `rho` miden un poco menos de 1 píxel.
+
 ## Estructura
 
 ```
