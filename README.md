@@ -110,6 +110,20 @@ máximo de `referencia`, sobre ambas imágenes filtradas (gaussiano de σ = 1 px
 parábola en cada eje. La estructura más brillante debe estar a unos 6 px o más del borde: si queda
 cortada, el error puede superar 0,3 px. Lanza `ValueError` si no hay estructura.
 
+### `psi_lab.lab2.morfologia`
+
+| Función | Entrada | Salida |
+|---|---|---|
+| `sobel(img)` | `img` 2D | `(magnitud, angulo)`, ambos `float64` con la forma de `img`; magnitud en unidades de `img`, ángulo `atan2(Gy, Gx)` en radianes |
+| `elemento_disco(radio)` | `radio >= 0` en píxeles | Disco booleano de lado `2*int(radio) + 1` con los píxeles a distancia `<= radio` |
+| `erosion(mascara, ee)`, `dilatacion(mascara, ee)` | `mascara` 2D booleana; `ee` booleano de lados impares con al menos un punto | Máscara booleana con la forma de `mascara` |
+| `apertura(mascara, ee)`, `cierre(mascara, ee)` | Igual que las anteriores | Máscara booleana |
+| `componentes_conexas(mascara, conectividad=8)` | `mascara` 2D booleana; `conectividad` 4 u 8 | `(etiquetas, n)`: enteros con 0 en el fondo y de 1 a `n` en cada región |
+
+El ángulo 0 apunta hacia `+x` y `π/2` hacia `+y` (hacia abajo). Fuera de la imagen se considera
+`False` al dilatar y `True` al erosionar, así la apertura queda contenida en la máscara y el cierre
+la contiene. Las máscaras pueden venir como booleanos o como ceros y unos.
+
 ## Estructura
 
 ```
