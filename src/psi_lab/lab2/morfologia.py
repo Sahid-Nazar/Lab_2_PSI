@@ -29,7 +29,7 @@ def elemento_disco(radio):
     return np.hypot(y, x) <= radio + 1e-9
 
 
-def _binaria(arreglo, nombre):
+def como_binaria(arreglo, nombre):
     x = np.asarray(arreglo)
     if x.ndim != 2 or x.size == 0 or not np.isin(x, (0, 1)).all():
         raise ValueError(f"{nombre} debe ser un arreglo 2D booleano no vacio")
@@ -38,8 +38,8 @@ def _binaria(arreglo, nombre):
 
 def _copias_desplazadas(mascara, ee, relleno, signo):
     """Entrega la mascara leida en (y + signo*dy, x + signo*dx) para cada punto de ee."""
-    m = _binaria(mascara, "mascara")
-    e = _binaria(ee, "ee")
+    m = como_binaria(mascara, "mascara")
+    e = como_binaria(ee, "ee")
     if e.shape[0] % 2 == 0 or e.shape[1] % 2 == 0 or not e.any():
         raise ValueError("ee debe tener lados impares y al menos un punto")
     cy, cx = e.shape[0] // 2, e.shape[1] // 2
@@ -85,7 +85,7 @@ def componentes_conexas(mascara, conectividad=8):
     if conectividad not in (4, 8):
         raise ValueError("conectividad debe ser 4 u 8")
     # un marco de fondo evita revisar los limites de la imagen
-    extendida = np.pad(_binaria(mascara, "mascara"), 1)
+    extendida = np.pad(como_binaria(mascara, "mascara"), 1)
     ancho = extendida.shape[1]
     vecinos = [-ancho, -1, 1, ancho]
     if conectividad == 8:
