@@ -96,6 +96,20 @@ El borde se refleja sin repetir el píxel extremo (`np.pad`, modo `reflect`). Un
 Si la imagen es constante, `umbral_otsu` devuelve ese valor. Una máscara que no sea booleana, que
 tenga otra forma o que no seleccione nada, y los valores no finitos, lanzan `ValueError`.
 
+### `psi_lab.lab2.geometria`
+
+| Función | Entrada | Salida |
+|---|---|---|
+| `desplazar(img, dy, dx, metodo)` | `img` 2D; `dy`, `dx` en píxeles (pueden ser fraccionarios); `metodo`: `vecino` o `bilineal` | Arreglo `float64` con la forma de `img`; en `(y, x)` muestra la entrada en `(y - dy, x - dx)` |
+| `estimar_desplazamiento(referencia, imagen)` | Dos arreglos 2D de la misma forma | `(dy, dx)` en píxeles: `imagen` es `referencia` desplazada en `+(dy, dx)` |
+
+Fuera de la imagen el valor es 0. En `vecino`, un medio píxel exacto se redondea hacia arriba
+(`floor(v + 0.5)`). `estimar_desplazamiento` necesita una estructura brillante: busca el corrimiento
+entero con la correlación cruzada de los píxeles sobre 3σ y lo afina en una ventana alrededor del
+máximo de `referencia`, sobre ambas imágenes filtradas (gaussiano de σ = 1 px y laplaciano) y con una
+parábola en cada eje. La estructura más brillante debe estar a unos 6 px o más del borde: si queda
+cortada, el error puede superar 0,3 px. Lanza `ValueError` si no hay estructura.
+
 ## Estructura
 
 ```

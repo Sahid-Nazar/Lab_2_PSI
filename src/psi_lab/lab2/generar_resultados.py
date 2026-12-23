@@ -10,21 +10,36 @@ from astropy.io import fits
 
 from psi_lab.lab2.datos import NOMBRES, cargar
 from psi_lab.lab2.filtrado import convolucion, kernel_gaussiano, kernel_promedio, mediana
+from psi_lab.lab2.geometria import desplazar, estimar_desplazamiento
+
+# desplazamiento (dy, dx) entre las dos epocas sinteticas
+CORRIMIENTO_SINTETICO = (0.3, -0.4)
+
+
+def gaussiana_centrada(lado, sigma, pico=1.0):
+    """Fuente gaussiana en el centro de una imagen de lado x lado."""
+    y, x = np.indices((lado, lado)) - lado // 2
+    return pico * np.exp(-(x**2 + y**2) / (2 * sigma**2))
 
 
 def escribir_sinteticos(carpeta, lado=64, semilla=0):
-    """Escribe seis FITS pequenos (ruido, haz y haz primario) para probar sin datos."""
+    """Escribe seis FITS pequenos para probar sin datos.
+
+    Cada campo tiene ruido y una fuente central; en la segunda epoca la fuente
+    esta desplazada en CORRIMIENTO_SINTETICO.
+    """
     rng = np.random.default_rng(semilla)
-    y, x = np.indices((lado, lado)) - lado // 2
-    r2 = x**2 + y**2
+    fuente = gaussiana_centrada(lado, 2.0, pico=30.0)
     for nombre in NOMBRES:
         if nombre == "haz":
-            # gaussiana con pico 1 en el centro
-            datos = np.exp(-r2 / (2 * 2.0**2))
+            datos = gaussiana_centrada(lado, 2.0)
         elif nombre == "haz_primario":
-            datos = np.exp(-r2 / (2 * (lado / 3) ** 2))
+            datos = gaussiana_centrada(lado, lado / 3)
         else:
-            datos = rng.standard_normal((lado, lado))
+            cielo = fuente
+            if nombre.endswith("_ep2"):
+                cielo = desplazar(fuente, *CORRIMIENTO_SINTETICO, "bilineal")
+            datos = cielo + rng.standard_normal((lado, lado))
         fits.writeto(Path(carpeta) / f"{nombre}.fits", datos.astype(np.float32), overwrite=True)
 
 
@@ -39,15 +54,16 @@ def escribir_tabla_datos(datos, ruta):
             )
 
 
+FWHM_POR_SIGMA = 2 * np.sqrt(2 * np.log(2))
+
+
 def medir_filtros(anchos=(3, 7), fwhm=5.0, pico=10.0, lado=65):
     """Pico y suma de una gaussiana sintetica antes y despues de cada filtro.
 
     fwhm: ancho en pixeles, del orden del haz. El nucleo gaussiano usa sigma = n / 4,
     para que la ventana cubra dos sigma a cada lado.
     """
-    y, x = np.indices((lado, lado)) - lado // 2
-    sigma = fwhm / (2 * np.sqrt(2 * np.log(2)))
-    fuente = pico * np.exp(-(x**2 + y**2) / (2 * sigma**2))
+    fuente = gaussiana_centrada(lado, fwhm / FWHM_POR_SIGMA, pico)
     filas = [("original", 1, fuente)]
     for n in anchos:
         filas.append(("gaussiano", n, convolucion(fuente, kernel_gaussiano(n / 4, n))))
@@ -66,9 +82,33 @@ def medir_filtros(anchos=(3, 7), fwhm=5.0, pico=10.0, lado=65):
     ]
 
 
-def escribir_tabla_filtros(ruta):
-    """Escribe en CSV la tabla de medir_filtros."""
-    filas = medir_filtros()
+def medir_medio_pixel(fwhm=5.0, pico=10.0, lado=33):
+    """Pico y suma de una fuente puntual antes y despues de moverla medio pixel."""
+    fuente = gaussiana_centrada(lado, fwhm / FWHM_POR_SIGMA, pico)
+    filas = []
+    for dy, dx in ((0.0, 0.5), (0.5, 0.5)):
+        for metodo in ("vecino", "bilineal"):
+            movida = desplazar(fuente, dy, dx, metodo)
+            filas.append(
+                {
+                    "metodo": metodo,
+                    "dy": dy,
+                    "dx": dx,
+                    "pico_relativo": movida.max() / fuente.max(),
+                    "suma_relativa": movida.sum() / fuente.sum(),
+                }
+            )
+    return filas
+
+
+def medir_epocas(datos):
+    """Desplazamiento entre las dos epocas del campo A, el de la fuente dominante."""
+    dy, dx = estimar_desplazamiento(datos["campo_a"], datos["campo_a_ep2"])
+    return [{"campo": "campo_a", "dy": dy, "dx": dx}]
+
+
+def escribir_csv(filas, ruta):
+    """Escribe una lista de diccionarios como CSV; los reales con 4 decimales."""
     with open(ruta, "w", newline="", encoding="utf-8") as archivo:
         escritor = csv.DictWriter(archivo, fieldnames=list(filas[0]), lineterminator="\n")
         escritor.writeheader()
@@ -98,7 +138,9 @@ def main(argv=None):
     tablas = Path(args.salida) / "tablas"
     tablas.mkdir(parents=True, exist_ok=True)
     escribir_tabla_datos(datos, tablas / "datos.csv")
-    escribir_tabla_filtros(tablas / "T3_filtros.csv")
+    escribir_csv(medir_filtros(), tablas / "T3_filtros.csv")
+    escribir_csv(medir_epocas(datos), tablas / "T4_desplazamiento.csv")
+    escribir_csv(medir_medio_pixel(), tablas / "T5_medio_pixel.csv")
     print("Tablas guardadas en", tablas)
     return 0
 

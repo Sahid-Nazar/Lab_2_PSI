@@ -3,7 +3,7 @@ import csv
 import pytest
 
 from psi_lab.lab2.datos import NOMBRES
-from psi_lab.lab2.generar_resultados import escribir_sinteticos, main
+from psi_lab.lab2.generar_resultados import CORRIMIENTO_SINTETICO, escribir_sinteticos, main
 
 
 def leer_tabla(salida):
@@ -38,6 +38,29 @@ def test_tabla_de_filtros(tmp_path):
             assert suma < 1.0
         else:
             assert suma == pytest.approx(1.0, abs=1e-3)
+
+
+def leer_csv(ruta):
+    with open(ruta, encoding="utf-8") as archivo:
+        return list(csv.DictReader(archivo))
+
+
+def test_tabla_de_desplazamiento(tmp_path):
+    main(["--sintetico", "--salida", str(tmp_path)])
+    filas = leer_csv(tmp_path / "tablas" / "T4_desplazamiento.csv")
+    assert [f["campo"] for f in filas] == ["campo_a"]
+    assert float(filas[0]["dy"]) == pytest.approx(CORRIMIENTO_SINTETICO[0], abs=0.3)
+    assert float(filas[0]["dx"]) == pytest.approx(CORRIMIENTO_SINTETICO[1], abs=0.3)
+
+
+def test_tabla_de_medio_pixel(tmp_path):
+    main(["--sintetico", "--salida", str(tmp_path)])
+    for fila in leer_csv(tmp_path / "tablas" / "T5_medio_pixel.csv"):
+        assert float(fila["suma_relativa"]) == pytest.approx(1.0, abs=1e-3)
+        if fila["metodo"] == "vecino":
+            assert float(fila["pico_relativo"]) == pytest.approx(1.0)
+        else:
+            assert float(fila["pico_relativo"]) < 0.99
 
 
 def test_sin_datos_termina_con_error(tmp_path, capsys):
