@@ -47,15 +47,32 @@ class Campo:
         centro = self.lado // 2
         return np.exp(-((y - centro) ** 2 + (x - centro) ** 2) / (2 * self.sigma_primario**2))
 
-    def ruido(self):
-        """Ruido blanco filtrado por el lobulo principal, con desviacion sigma_ruido."""
+    def _filtrar(self, arreglo):
+        """Convoluciona con el lobulo principal, normalizado a suma 1."""
         sigma = self.fwhm / FWHM_POR_SIGMA
         fy = np.fft.fftfreq(self.lado)[:, None]
         fx = np.fft.fftfreq(self.lado)[None, :]
         filtro = np.exp(-2 * np.pi**2 * sigma**2 * (fy**2 + fx**2))
-        blanco = np.fft.fft2(self.rng.standard_normal((self.lado, self.lado)))
-        ruido = np.real(np.fft.ifft2(blanco * filtro))
+        return np.real(np.fft.ifft2(np.fft.fft2(arreglo) * filtro)), filtro
+
+    def ruido(self):
+        """Ruido blanco filtrado por el lobulo principal, con desviacion sigma_ruido."""
+        ruido, filtro = self._filtrar(self.rng.standard_normal((self.lado, self.lado)))
         return self.sigma_ruido * ruido / np.sqrt(np.mean(filtro**2))
+
+    def disco(self, cy, cx, radio, brillo):
+        """Emision extendida sin ruido: disco con textura, suavizado por el haz."""
+        y, x = np.indices((self.lado, self.lado))
+        fase = self.rng.uniform(0, 2 * np.pi, 2)
+        textura = 1 + 0.15 * np.sin(y / 3 + fase[0]) * np.sin(x / 4 + fase[1])
+        cielo = np.where(np.hypot(y - cy, x - cx) <= radio, brillo * textura, 0.0)
+        return self._filtrar(cielo)[0]
+
+    def recta(self, cy, cx, theta, brillo, semiancho=0.75):
+        """Recta de normal theta que pasa por (cy, cx), de ancho 2 * semiancho."""
+        y, x = np.indices((self.lado, self.lado))
+        d = (x - cx) * np.cos(theta) + (y - cy) * np.sin(theta)
+        return np.where(np.abs(d) <= semiancho, brillo, 0.0)
 
     def posiciones(self, n, margen=8, separacion=2.0):
         """n posiciones fraccionarias separadas al menos `separacion` FWHM."""
@@ -76,6 +93,27 @@ class Campo:
         for y, x, flujo in fuentes:
             salida = salida + flujo * self.primario(y, x) * self.patron(y, x)
         return salida
+
+
+def escena(campo, picos):
+    """Fuentes puntuales, un disco y una recta que cruza la primera fuente.
+
+    Devuelve (imagen, fuentes, mascara_verdadera); la mascara es la emision
+    extendida sin ruido sobre 3 sigma.
+    """
+    rng = campo.rng
+    radio = rng.uniform(9, 15)
+    centro = rng.uniform(radio + 6, campo.lado - radio - 7, 2)
+    while True:
+        puntos = campo.posiciones(len(picos), margen=10, separacion=2.5)
+        if all(np.hypot(*(p - centro)) > radio + 2.5 * campo.fwhm for p in puntos):
+            break
+    fuentes = [(y, x, pico / campo.primario(y, x)) for (y, x), pico in zip(puntos, picos, strict=True)]
+    disco = campo.disco(*centro, radio, rng.uniform(9, 16) * campo.sigma_ruido)
+    recta = campo.recta(*puntos[0], rng.uniform(0, np.pi), rng.uniform(5, 8) * campo.sigma_ruido,
+                        semiancho=rng.uniform(0.6, 1.0))
+    imagen = campo.imagen(fuentes) + disco + recta
+    return imagen, fuentes, disco > 3 * campo.sigma_ruido
 
 
 def comparar(catalogo, fuentes, distancia=1.0):

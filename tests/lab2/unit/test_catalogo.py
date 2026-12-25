@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from simulador import Campo, comparar
 
-from psi_lab.lab2.catalogo import detectar_compactas, medir_haz
+from psi_lab.lab2.catalogo import detectar_compactas, mascara_extendida, medir_haz
 
 
 def detectar(campo, imagen, **opciones):
@@ -129,3 +129,36 @@ def test_exclusion_de_otra_forma():
     campo = Campo(semilla=0)
     with pytest.raises(ValueError):
         detectar(campo, campo.ruido(), excluir=np.zeros((5, 5), bool))
+
+
+# --- emision extendida ---
+
+
+@pytest.mark.parametrize("semilla", range(4))
+def test_la_mascara_toma_el_disco_y_no_las_puntuales(semilla):
+    campo = Campo(semilla)
+    disco = campo.disco(85, 85, 13, 12.0)
+    imagen = campo.imagen(campo.fuentes([90.0]) if semilla % 2 else [(30.0, 30.0, 40.0)]) + disco
+    mascara = mascara_extendida(imagen, medir_haz(campo.haz), 1.0)
+    verdad = disco > 3.0
+    assert (mascara & verdad).sum() / (mascara | verdad).sum() >= 0.8
+
+
+def test_una_fuente_muy_brillante_no_es_extendida():
+    campo = Campo(semilla=3)
+    imagen = campo.imagen([(64.0, 64.0, 300.0)])
+    assert not mascara_extendida(imagen, medir_haz(campo.haz), 1.0).any()
+
+
+def test_fuente_sobre_pixeles_dudosos():
+    campo = Campo(semilla=6)
+    imagen = campo.imagen([(64.0, 64.0, 30.0)])
+    dudosos = np.zeros(imagen.shape, bool)
+    dudosos[:, 63:66] = True
+    # la fuente se ve a los lados de la franja y se conserva
+    assert len(detectar(campo, imagen, dudosos=dudosos)) == 1
+    # una columna brillante de un pixel solo existe dentro de la franja
+    imagen = campo.ruido()
+    imagen[30:100, 64] += 9.0
+    assert len(detectar(campo, imagen)) > 0
+    assert detectar(campo, imagen, dudosos=dudosos).shape == (0, 3)

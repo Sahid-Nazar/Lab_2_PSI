@@ -1,10 +1,17 @@
-"""Catalogo de un campo de radio: medicion del haz, inyeccion y fuentes puntuales."""
+"""Catalogo de un campo de radio: fuentes puntuales y emision extendida."""
 
 from dataclasses import dataclass
 
 import numpy as np
 
-from psi_lab.lab2.morfologia import componentes_conexas
+from psi_lab.lab2.morfologia import (
+    apertura,
+    cierre,
+    componentes_conexas,
+    dilatacion,
+    elemento_disco,
+)
+from psi_lab.lab2.recta import quitar_recta
 from psi_lab.lab2.umbral import sigma_mad
 
 # umbral de deteccion en unidades de sigma_mad
@@ -20,6 +27,14 @@ REGULARIZACION = 0.3
 PASADAS_REAJUSTE = 3
 # el umbral nunca baja de esta fraccion del pico (para imagenes sin ruido)
 PISO_RELATIVO = 1e-3
+# fraccion del umbral que una fuente debe alcanzar sin los pixeles dudosos
+CONFIRMACION = 0.8
+# emision extendida: umbral en sigmas y area minima respecto de una fuente puntual
+UMBRAL_EXTENDIDA = 3.0
+RAZON_AREA = 2.5
+# si sigma es despreciable frente al pico (sin ruido), el umbral es una fraccion del pico
+SIGMA_NULO = 1e-6
+PISO_SIN_RUIDO = 0.02
 
 
 @dataclass(frozen=True)
@@ -122,12 +137,13 @@ def inyectar(imagen, haz, haz_primario, y, x, flujo):
     return salida
 
 
-def _ajustar(residuo, haz, y, x):
+def _ajustar(residuo, haz, y, x, validos=None):
     """Ajusta posicion subpixel y amplitud del haz cerca de (y, x).
 
     Gauss-Newton por minimos cuadrados en una ventana circular, ponderados por la
     covarianza del ruido: en una imagen restaurada el ruido tiene la forma del
-    lobulo principal. Devuelve (y, x, amplitud).
+    lobulo principal. Si se da `validos`, solo usa esos pixeles.
+    Devuelve (y, x, amplitud), o None si quedan muy pocos pixeles.
     """
     radio = max(RADIO_AJUSTE * haz.fwhm, 1.5)
     cy, cx = int(np.rint(y)), int(np.rint(x))
@@ -137,7 +153,11 @@ def _ajustar(residuo, haz, y, x):
         max(cx - r, 0) : min(cx + r + 1, residuo.shape[1]),
     ]
     dentro = np.hypot(yy - cy, xx - cx) <= radio
+    if validos is not None:
+        dentro &= validos[yy, xx]
     yy, xx = yy[dentro], xx[dentro]
+    if yy.size < 4:
+        return None
     d2 = (yy[:, None] - yy[None, :]) ** 2 + (xx[:, None] - xx[None, :]) ** 2
     covarianza = np.exp(-2 * np.log(2) * d2 / haz.fwhm**2) + REGULARIZACION * np.eye(yy.size)
     # blanqueo: tras multiplicar por w el ruido queda sin correlacion
@@ -172,12 +192,43 @@ def _cerca(fuente, otras, distancia):
     return any(np.hypot(fuente[0] - o[0], fuente[1] - o[1]) < distancia for o in otras)
 
 
-def detectar_compactas(imagen, haz, haz_primario, umbral_sigma=UMBRAL_SIGMA, excluir=None):
+def _reajustar(residuo, haz, fuentes):
+    """Vuelve a medir cada fuente con las demas ya restadas. Modifica sus argumentos."""
+    for _ in range(PASADAS_REAJUSTE):
+        for i, (y, x, amplitud) in enumerate(fuentes):
+            _sumar_haz(residuo, haz.estampa, y, x, amplitud)
+            y, x, amplitud = _ajustar(residuo, haz, y, x)
+            _sumar_haz(residuo, haz.estampa, y, x, -amplitud)
+            fuentes[i] = (y, x, amplitud)
+
+
+def _confirmar(residuo, haz, fuentes, dudosos, minimo):
+    """Descarta las fuentes que no se sostienen sin los pixeles dudosos.
+
+    Una fuente real se ve tambien a los lados de la franja; un resto de la recta, no.
+    Lejos de la franja la medida no cambia.
+    """
+    confirmadas = []
+    for y, x, amplitud in fuentes:
+        _sumar_haz(residuo, haz.estampa, y, x, amplitud)
+        lados = _ajustar(residuo, haz, y, x, ~dudosos)
+        if lados is not None and lados[2] < minimo:
+            continue
+        _sumar_haz(residuo, haz.estampa, y, x, -amplitud)
+        confirmadas.append((y, x, amplitud))
+    return confirmadas
+
+
+def detectar_compactas(
+    imagen, haz, haz_primario, umbral_sigma=UMBRAL_SIGMA, excluir=None, dudosos=None
+):
     """Fuentes puntuales de `imagen`, restando el haz completo de cada una.
 
     Repite: toma el maximo del residuo, ajusta el haz en ese punto y lo resta con
     sus lobulos, hasta que no queda nada sobre umbral_sigma * sigma_mad.
     excluir: mascara booleana de pixeles donde no se buscan fuentes.
+    dudosos: mascara booleana de pixeles poco confiables (la franja de la recta);
+    una fuente sobre ellos debe verse tambien en los pixeles de alrededor.
 
     Devuelve un arreglo (N, 3) con columnas y, x, flujo intrinseco (amplitud
     dividida por el haz primario), ordenado por flujo decreciente.
@@ -189,6 +240,8 @@ def detectar_compactas(imagen, haz, haz_primario, umbral_sigma=UMBRAL_SIGMA, exc
     vetado = np.zeros(img.shape, bool) if excluir is None else np.array(excluir, dtype=bool)
     if vetado.shape != img.shape:
         raise ValueError("excluir debe tener la forma de la imagen")
+    if dudosos is not None and np.shape(dudosos) != img.shape:
+        raise ValueError("dudosos debe tener la forma de la imagen")
     medidas = medir_haz(haz)
     separacion = SEPARACION_MINIMA * medidas.fwhm
     umbral = 0.0
@@ -211,13 +264,13 @@ def detectar_compactas(imagen, haz, haz_primario, umbral_sigma=UMBRAL_SIGMA, exc
         _sumar_haz(residuo, medidas.estampa, fuente[0], fuente[1], -fuente[2])
         fuentes.append(fuente)
 
-    # reajuste: cada fuente se mide con las demas ya restadas
-    for _ in range(PASADAS_REAJUSTE):
-        for i, (y, x, amplitud) in enumerate(fuentes):
-            _sumar_haz(residuo, medidas.estampa, y, x, amplitud)
-            y, x, amplitud = _ajustar(residuo, medidas, y, x)
-            _sumar_haz(residuo, medidas.estampa, y, x, -amplitud)
-            fuentes[i] = (y, x, amplitud)
+    _reajustar(residuo, medidas, fuentes)
+    if dudosos is not None:
+        dudosos = np.asarray(dudosos, dtype=bool)
+        confirmadas = _confirmar(residuo, medidas, fuentes, dudosos, CONFIRMACION * umbral)
+        if len(confirmadas) < len(fuentes):
+            fuentes = confirmadas
+            _reajustar(residuo, medidas, fuentes)
 
     finales = []
     for fuente in sorted(fuentes, key=lambda f: -f[2]):
@@ -226,3 +279,59 @@ def detectar_compactas(imagen, haz, haz_primario, umbral_sigma=UMBRAL_SIGMA, exc
     filas = [(y, x, a / _interpolar(primario, y, x)) for y, x, a in finales]
     filas.sort(key=lambda f: -f[2])
     return np.array(filas, dtype=np.float64).reshape(-1, 3)
+
+
+def _area_puntual(estampa, pico, umbral):
+    """Pixeles sobre el umbral, unidos al centro, de una fuente puntual de ese pico."""
+    etiquetas, _ = componentes_conexas(pico * estampa > umbral)
+    centro = estampa.shape[0] // 2
+    etiqueta = etiquetas[centro, centro]
+    return np.count_nonzero(etiquetas == etiqueta) if etiqueta else 0
+
+
+def mascara_extendida(imagen, medidas, sigma):
+    """Mascara booleana de la emision que no cabe en el haz.
+
+    medidas: salida de medir_haz; sigma: ruido de la imagen. Toma las regiones
+    sobre UMBRAL_EXTENDIDA * sigma que sobreviven a una apertura del tamano del
+    haz, y deja las que ocupan mas de RAZON_AREA veces lo que ocuparia el haz con
+    el mismo pico.
+    """
+    img = _arreglo_2d(imagen, "imagen")
+    pico = img.max()
+    umbral = UMBRAL_EXTENDIDA * sigma if sigma > SIGMA_NULO * pico else PISO_SIN_RUIDO * pico
+    mascara = np.zeros(img.shape, bool)
+    if not umbral > 0:
+        return mascara
+    ee = elemento_disco(max(1, round(medidas.fwhm / 2)))
+    etiquetas, n = componentes_conexas(apertura(img > umbral, ee))
+    area_minima = np.pi * (medidas.fwhm / 2) ** 2
+    for k in range(1, n + 1):
+        region = etiquetas == k
+        puntual = _area_puntual(medidas.estampa, img[region].max(), umbral)
+        if region.sum() > RAZON_AREA * max(puntual, area_minima):
+            mascara |= region
+    return cierre(mascara, ee)
+
+
+def catalogo(imagen, haz, haz_primario):
+    """Fuentes puntuales y emision extendida de un campo.
+
+    Pasos: medir el haz y el ruido, restar el artefacto lineal, separar la emision
+    extendida y detectar las fuentes puntuales fuera de ella.
+
+    Devuelve (compactas, mascara): compactas es un arreglo (N, 3) con columnas
+    y, x, flujo intrinseco, de mayor a menor flujo; mascara es booleana, con la
+    forma de la imagen, True en la emision extendida.
+    """
+    img = _arreglo_2d(imagen, "imagen")
+    medidas = medir_haz(haz)
+    fwhm = medidas.fwhm
+    sin_recta, franja, _ = quitar_recta(img, fwhm, sigma_mad(img))
+    mascara = mascara_extendida(sin_recta, medidas, sigma_mad(sin_recta))
+    # margen para no detectar fuentes en el borde de la emision extendida
+    excluir = dilatacion(mascara, elemento_disco(max(1, round(fwhm / 2))))
+    compactas = detectar_compactas(
+        sin_recta, haz, haz_primario, excluir=excluir, dudosos=franja
+    )
+    return compactas, mascara

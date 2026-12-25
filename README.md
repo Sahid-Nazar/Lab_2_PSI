@@ -140,11 +140,24 @@ la contiene. Las máscaras pueden venir como booleanos o como ceros y unos.
 |---|---|---|
 | `medir_haz(haz)` | `haz` 2D con el pico en el centro del lóbulo principal | `Haz(fwhm, radio_lobulos, amplitud_lobulos, estampa)`: píxeles, píxeles, fracción del pico y recorte del haz |
 | `inyectar(imagen, haz, haz_primario, y, x, flujo)` | Imagen y haz primario de igual forma; `(y, x)` en píxeles, puede ser fraccionario; `flujo` intrínseco en Jy/beam | Copia de `imagen` (`float64`) con la fuente agregada, de pico `flujo * P(y, x)` |
-| `detectar_compactas(imagen, haz, haz_primario, umbral_sigma=5.0, excluir=None)` | `excluir`: máscara booleana donde no se buscan fuentes | Arreglo `(N, 3)` con `y`, `x`, flujo intrínseco, de mayor a menor flujo; `(0, 3)` si no hay |
+| `detectar_compactas(imagen, haz, haz_primario, umbral_sigma=5.0, excluir=None, dudosos=None)` | `excluir`: máscara booleana donde no se buscan fuentes; `dudosos`: píxeles poco confiables (franja de la recta) | Arreglo `(N, 3)` con `y`, `x`, flujo intrínseco, de mayor a menor flujo; `(0, 3)` si no hay |
+| `mascara_extendida(imagen, medidas, sigma)` | `medidas`: salida de `medir_haz`; `sigma` del ruido | Máscara booleana de la emisión extendida |
+| `catalogo(imagen, haz, haz_primario)` | Tres arreglos 2D; imagen y haz primario de igual forma | `(compactas, mascara)`: arreglo `(N, 3)` como el de arriba y máscara booleana con la forma de `imagen` |
 
 `detectar_compactas` toma el máximo del residuo, ajusta posición y amplitud del haz, lo resta con sus
 lóbulos y repite hasta bajar de `umbral_sigma * sigma_mad`. El ajuste pondera los píxeles según la
 correlación del ruido, que en una imagen restaurada tiene la forma del lóbulo principal.
+
+`catalogo` encadena cuatro pasos: medir el haz y el ruido, restar el artefacto lineal, separar la
+emisión extendida y detectar las fuentes puntuales fuera de ella. Una región es extendida si ocupa
+más de 2,5 veces lo que ocuparía el haz medido con su mismo pico. Límite conocido: no se
+buscan fuentes puntuales superpuestas a la emisión extendida.
+
+### `psi_lab.lab2.recta`
+
+| Función | Entrada | Salida |
+|---|---|---|
+| `quitar_recta(imagen, fwhm, sigma)` | `imagen` 2D; `fwhm` del haz en píxeles; `sigma` del ruido | `(sin_recta, franja, recta)`: imagen con la recta restada, máscara de los píxeles que toca y `(rho, theta)`, o `None` si no hay recta |
 
 ## Estructura
 
