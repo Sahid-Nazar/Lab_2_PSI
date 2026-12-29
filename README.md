@@ -142,7 +142,7 @@ la contiene. Las máscaras pueden venir como booleanos o como ceros y unos.
 | `inyectar(imagen, haz, haz_primario, y, x, flujo)` | Imagen y haz primario de igual forma; `(y, x)` en píxeles, puede ser fraccionario; `flujo` intrínseco en Jy/beam | Copia de `imagen` (`float64`) con la fuente agregada, de pico `flujo * P(y, x)` |
 | `detectar_compactas(imagen, haz, haz_primario, umbral_sigma=5.0, excluir=None, dudosos=None)` | `excluir`: máscara booleana donde no se buscan fuentes; `dudosos`: píxeles poco confiables (franja de la recta) | Arreglo `(N, 3)` con `y`, `x`, flujo intrínseco, de mayor a menor flujo; `(0, 3)` si no hay |
 | `mascara_extendida(imagen, medidas, sigma)` | `medidas`: salida de `medir_haz`; `sigma` del ruido | Máscara booleana de la emisión extendida |
-| `catalogo(imagen, haz, haz_primario)` | Tres arreglos 2D; imagen y haz primario de igual forma | `(compactas, mascara)`: arreglo `(N, 3)` como el de arriba y máscara booleana con la forma de `imagen` |
+| `catalogo(imagen, haz, haz_primario, umbral_sigma=5.0)` | Tres arreglos 2D; imagen y haz primario de igual forma | `(compactas, mascara)`: arreglo `(N, 3)` como el de arriba y máscara booleana con la forma de `imagen` |
 
 `detectar_compactas` toma el máximo del residuo, ajusta posición y amplitud del haz, lo resta con sus
 lóbulos y repite hasta bajar de `umbral_sigma * sigma_mad`. El ajuste pondera los píxeles según la
@@ -152,6 +152,19 @@ correlación del ruido, que en una imagen restaurada tiene la forma del lóbulo 
 emisión extendida y detectar las fuentes puntuales fuera de ella. Una región es extendida si ocupa
 más de 2,5 veces lo que ocuparía el haz medido con su mismo pico. Límite conocido: no se
 buscan fuentes puntuales superpuestas a la emisión extendida.
+
+El umbral de 5σ se eligió con la curva de inyección de los dos campos y con imágenes de puro ruido:
+no aparecen filas falsas y se recupera al menos el 99 % de las fuentes de 8σ.
+
+### `psi_lab.lab2.evaluacion`
+
+| Función | Entrada | Salida |
+|---|---|---|
+| `iou(mascara, verdad)` | Dos máscaras booleanas de igual forma | Índice de Jaccard en [0, 1]; 1 si ambas están vacías |
+| `emparejar(compactas, fuentes, distancia=1.0)` | Filas `(y, x, ...)`; `distancia` en píxeles | Lista de pares `(indice_fuente, indice_fila)`, sin repetir |
+| `curva_inyeccion(imagen, haz, haz_primario, picos, n=100, por_imagen=5, semilla=0, umbral_sigma=5.0)` | `picos`: brillos observados `S * P` en unidades de sigma | Un diccionario por brillo: `pico_sigma`, `detectadas`, `flujo_ok` (fracciones) y `falsas` (filas por imagen) |
+| `ruido_correlacionado(forma, fwhm, sigma, rng)` | `fwhm` en píxeles; `rng` de NumPy | Ruido con la correlación del haz y desviación `sigma` |
+| `filas_en_ruido(haz, haz_primario, umbral_sigma=5.0, n=50, semilla=0)` | Haz y haz primario 2D | Filas que entrega `catalogo`, en promedio, sobre imágenes de puro ruido |
 
 ### `psi_lab.lab2.recta`
 
