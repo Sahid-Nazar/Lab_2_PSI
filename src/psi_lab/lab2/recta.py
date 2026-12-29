@@ -40,6 +40,14 @@ def _afinar(mascara, rho, theta):
     return rho, theta
 
 
+def estructuras_delgadas(imagen, fwhm, sigma):
+    """Pixeles sobre el umbral que una apertura del tamano del haz elimina."""
+    img = np.asarray(imagen, dtype=np.float64)
+    piso = PISO_RELATIVO * max(img.max(), 0.0)
+    mascara = img > max(UMBRAL_MASCARA * sigma, piso)
+    return mascara & ~apertura(mascara, elemento_disco(max(1, round(fwhm / 2))))
+
+
 def quitar_recta(imagen, fwhm, sigma):
     """Resta de `imagen` una recta mas angosta que el haz, si la hay.
 
@@ -54,8 +62,7 @@ def quitar_recta(imagen, fwhm, sigma):
     """
     img = np.array(imagen, dtype=np.float64)
     piso = PISO_RELATIVO * max(img.max(), 0.0)
-    mascara = img > max(UMBRAL_MASCARA * sigma, piso)
-    delgada = mascara & ~apertura(mascara, elemento_disco(max(1, round(fwhm / 2))))
+    delgada = estructuras_delgadas(img, fwhm, sigma)
     franja = np.zeros(img.shape, bool)
     if not delgada.any():
         return img, franja, None

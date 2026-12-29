@@ -289,29 +289,43 @@ def _area_puntual(estampa, pico, umbral):
     return np.count_nonzero(etiquetas == etiqueta) if etiqueta else 0
 
 
-def mascara_extendida(imagen, medidas, sigma):
-    """Mascara booleana de la emision que no cabe en el haz.
+def medir_regiones(imagen, medidas, sigma):
+    """Regiones que pueden ser emision extendida y su tamano.
 
     medidas: salida de medir_haz; sigma: ruido de la imagen. Toma las regiones
     sobre UMBRAL_EXTENDIDA * sigma que sobreviven a una apertura del tamano del
-    haz, y deja las que ocupan mas de RAZON_AREA veces lo que ocuparia el haz con
-    el mismo pico.
+    haz. Devuelve una lista de (region, area, area_puntual): region es booleana y
+    area_puntual, los pixeles que ocuparia el haz con el mismo pico (como minimo
+    su lobulo principal).
     """
     img = _arreglo_2d(imagen, "imagen")
     pico = img.max()
     umbral = UMBRAL_EXTENDIDA * sigma if sigma > SIGMA_NULO * pico else PISO_SIN_RUIDO * pico
-    mascara = np.zeros(img.shape, bool)
     if not umbral > 0:
-        return mascara
+        return []
     ee = elemento_disco(max(1, round(medidas.fwhm / 2)))
     etiquetas, n = componentes_conexas(apertura(img > umbral, ee))
     area_minima = np.pi * (medidas.fwhm / 2) ** 2
+    regiones = []
     for k in range(1, n + 1):
         region = etiquetas == k
         puntual = _area_puntual(medidas.estampa, img[region].max(), umbral)
-        if region.sum() > RAZON_AREA * max(puntual, area_minima):
+        regiones.append((region, int(region.sum()), float(max(puntual, area_minima))))
+    return regiones
+
+
+def mascara_extendida(imagen, medidas, sigma):
+    """Mascara booleana de la emision que no cabe en el haz.
+
+    Deja las regiones de medir_regiones que ocupan mas de RAZON_AREA veces lo que
+    ocuparia el haz con el mismo pico.
+    """
+    img = _arreglo_2d(imagen, "imagen")
+    mascara = np.zeros(img.shape, bool)
+    for region, area, puntual in medir_regiones(img, medidas, sigma):
+        if area > RAZON_AREA * puntual:
             mascara |= region
-    return cierre(mascara, ee)
+    return cierre(mascara, elemento_disco(max(1, round(medidas.fwhm / 2))))
 
 
 def catalogo(imagen, haz, haz_primario, umbral_sigma=UMBRAL_SIGMA):

@@ -50,6 +50,22 @@ LAB2_DATOS=/ruta/a/los/fits docker compose run --rm lab2               # Linux/m
 $env:LAB2_DATOS="C:\ruta\a\los\fits"; docker compose run --rm lab2     # PowerShell
 ```
 
+El comando escribe en `resultados/figuras` y `resultados/tablas`. Tarda unos minutos, casi todo en
+los experimentos al azar; `--rapido` los reduce para probar.
+
+| Salida | Contenido |
+|---|---|
+| `F1_histogramas.png`, `T1_caracterizacion.csv` | Región y valor de σ, umbrales (Otsu y kσ), haz y haz primario |
+| `F2_estiramientos.png`, `T2_cocientes.csv` | Cociente de picos de dos compactas antes y después de estirar |
+| `T3_filtros.csv` | Pico y suma de una gaussiana tras cada filtro |
+| `F3_inyeccion.png`, `F3_inyeccion.csv`, `F3_ruido.csv` | Curva de inyección por campo y filas en puro ruido |
+| `T4_desplazamiento.csv`, `T5_medio_pixel.csv` | Desplazamiento entre épocas y efecto de interpolar medio píxel |
+| `F4_hough.png`, `F4_recta.csv` | Acumulador de Hough y recta leída |
+| `F5_catalogo.png`, `T6_catalogo.csv`, `T6_descriptor.csv` | Catálogos, máscaras y descriptor de tamaño |
+| `F6_sobel.png` | Magnitud de Sobel de una compacta y de la emisión extendida |
+| `T7_comparacion.csv` | Limpieza iterativa frente a máximos locales |
+| `T8_sobre_recta.csv` | Fuentes sobre la recta, con y sin restarla |
+
 ## Interfaz
 
 Las coordenadas son píxeles: eje 0 = `y` (fila), eje 1 = `x` (columna).
@@ -142,6 +158,7 @@ la contiene. Las máscaras pueden venir como booleanos o como ceros y unos.
 | `inyectar(imagen, haz, haz_primario, y, x, flujo)` | Imagen y haz primario de igual forma; `(y, x)` en píxeles, puede ser fraccionario; `flujo` intrínseco en Jy/beam | Copia de `imagen` (`float64`) con la fuente agregada, de pico `flujo * P(y, x)` |
 | `detectar_compactas(imagen, haz, haz_primario, umbral_sigma=5.0, excluir=None, dudosos=None)` | `excluir`: máscara booleana donde no se buscan fuentes; `dudosos`: píxeles poco confiables (franja de la recta) | Arreglo `(N, 3)` con `y`, `x`, flujo intrínseco, de mayor a menor flujo; `(0, 3)` si no hay |
 | `mascara_extendida(imagen, medidas, sigma)` | `medidas`: salida de `medir_haz`; `sigma` del ruido | Máscara booleana de la emisión extendida |
+| `medir_regiones(imagen, medidas, sigma)` | Igual que `mascara_extendida` | Lista de `(region, area, area_puntual)` en píxeles: el descriptor de tamaño |
 | `catalogo(imagen, haz, haz_primario, umbral_sigma=5.0)` | Tres arreglos 2D; imagen y haz primario de igual forma | `(compactas, mascara)`: arreglo `(N, 3)` como el de arriba y máscara booleana con la forma de `imagen` |
 
 `detectar_compactas` toma el máximo del residuo, ajusta posición y amplitud del haz, lo resta con sus
@@ -165,12 +182,17 @@ no aparecen filas falsas y se recupera al menos el 99 % de las fuentes de 8σ.
 | `curva_inyeccion(imagen, haz, haz_primario, picos, n=100, por_imagen=5, semilla=0, umbral_sigma=5.0)` | `picos`: brillos observados `S * P` en unidades de sigma | Un diccionario por brillo: `pico_sigma`, `detectadas`, `flujo_ok` (fracciones) y `falsas` (filas por imagen) |
 | `ruido_correlacionado(forma, fwhm, sigma, rng)` | `fwhm` en píxeles; `rng` de NumPy | Ruido con la correlación del haz y desviación `sigma` |
 | `filas_en_ruido(haz, haz_primario, umbral_sigma=5.0, n=50, semilla=0)` | Haz y haz primario 2D | Filas que entrega `catalogo`, en promedio, sobre imágenes de puro ruido |
+| `zona_libre(shape, compactas, ocupado, fwhm)` | `ocupado`: máscara de emisión y recta | Máscara de píxeles sin fuentes, emisión ni bordes |
+| `maximos_locales(imagen, haz_primario, umbral, excluir=None)` | `umbral` en Jy/beam | Arreglo `(N, 3)` de máximos locales, sin restar el haz; método de comparación |
+| `comparar_metodos(haz, haz_primario, n=100, semilla=0, umbral_sigma=5.0)` | Haz y haz primario 2D | Un diccionario por método con filas, filas de más, perdidas y error de flujo por escena |
+| `inyeccion_sobre_recta(imagen, haz, haz_primario, pico, n=100, semilla=0)` | `pico` en unidades de sigma | Resultados con y sin restar la recta; lista vacía si no hay recta |
 
 ### `psi_lab.lab2.recta`
 
 | Función | Entrada | Salida |
 |---|---|---|
 | `quitar_recta(imagen, fwhm, sigma)` | `imagen` 2D; `fwhm` del haz en píxeles; `sigma` del ruido | `(sin_recta, franja, recta)`: imagen con la recta restada, máscara de los píxeles que toca y `(rho, theta)`, o `None` si no hay recta |
+| `estructuras_delgadas(imagen, fwhm, sigma)` | Igual que `quitar_recta` | Máscara de los píxeles donde se busca la recta |
 
 ## Estructura
 
