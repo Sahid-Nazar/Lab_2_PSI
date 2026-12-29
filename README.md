@@ -12,11 +12,11 @@ Todo el cálculo usa solo NumPy; los FITS se leen con `astropy.io.fits`.
 
 | Integrante | RUT | Usuario de GitHub | Rol |
 |---|---|---|---|
-| Sahid Nazar | por completar | Sahid-Nazar | Coordinación e integración: repositorio, CI, Docker y revisión del informe |
-| Andrés Ordoñez | por completar | andresordonez-collab | Contraste y filtrado espacial (tareas 1 y 2) |
-| Renato Segura | por completar | rsegurapardo-cyber | Ruido, umbral y geometría (tareas 3 y 4) |
-| Mario Nova | por completar | marito1226 | Bordes, morfología, Hough y artefacto lineal (tarea 5) |
-| Lucas Silva | por completar | Wibloop | Catálogo, curva de inyección y análisis de resultados |
+| Sahid Nazar | 20.879.921-5 | Sahid-Nazar | Coordinación e integración: repositorio, CI, Docker y revisión del informe |
+| Andrés Ordoñez | 25.527.787-1 | andresordonez-collab | Contraste y filtrado espacial (tareas 1 y 2) |
+| Renato Segura | 21.451.307-2 | rsegurapardo-cyber | Ruido, umbral y geometría (tareas 3 y 4) |
+| Mario Nova | 21.471.610-0 | marito1226 | Bordes, morfología, Hough y artefacto lineal (tarea 5) |
+| Lucas Silva | 21.421.235-8 | Wibloop | Catálogo, curva de inyección y análisis de resultados |
 
 ## Instalación
 
