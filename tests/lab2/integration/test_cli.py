@@ -42,6 +42,9 @@ def test_caracterizacion(salida):
         # el ruido sintetico tiene sigma 1 y un haz de 5 px
         assert float(fila["sigma_region"]) == pytest.approx(1.0, abs=0.15)
         assert float(fila["fwhm_haz_px"]) == pytest.approx(5.0, abs=0.2)
+        # ruido correlacionado como el haz: casi igual a 1 px, mucho menos a 4 px
+        assert float(fila["correlacion_1px"]) > 0.9
+        assert float(fila["correlacion_4px"]) < 0.6
 
 
 def test_los_estiramientos_no_conservan_el_cociente(salida):
