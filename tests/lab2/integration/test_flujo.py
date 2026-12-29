@@ -5,6 +5,7 @@ import pytest
 from simulador import Campo, comparar, escena
 
 from psi_lab.lab2.catalogo import catalogo, inyectar
+from psi_lab.lab2.geometria import estimar_desplazamiento
 
 
 def iou(a, b):
@@ -76,3 +77,27 @@ def test_imagen_sin_ruido(semilla):
     assert sobran == 0
     assert errores.max() < 0.05
     assert mascara[disco > 3.0].all()
+
+
+@pytest.mark.parametrize("semilla", range(6))
+def test_desplazamiento_entre_epocas_del_campo_completo(semilla):
+    # segunda epoca: el mismo cielo (fuentes, disco y recta) movido, con otro ruido
+    campo = Campo(semilla, lado=160)
+    dy, dx = campo.rng.uniform(-1.5, 1.5, 2)
+    theta = campo.rng.uniform(0, np.pi)
+    fuentes = [(60.3, 55.7, 80.0), (100.2, 40.4, 15.0), (45.6, 110.9, 12.0)]
+
+    def cielo(corrimiento_y, corrimiento_x):
+        campo.rng = np.random.default_rng(100 + semilla)  # misma textura del disco
+        salida = campo.disco(115 + corrimiento_y, 105 + corrimiento_x, 12, 13.0)
+        salida += campo.recta(100 + corrimiento_y, 80 + corrimiento_x, theta, 6.0)
+        movidas = [(y + corrimiento_y, x + corrimiento_x, f) for y, x, f in fuentes]
+        return salida + campo.imagen(movidas, con_ruido=False)
+
+    primera = cielo(0.0, 0.0)
+    segunda = cielo(dy, dx)
+    campo.rng = np.random.default_rng(200 + semilla)
+
+    estimado = estimar_desplazamiento(primera + campo.ruido(), segunda + campo.ruido())
+
+    assert np.hypot(estimado[0] - dy, estimado[1] - dx) <= 0.30

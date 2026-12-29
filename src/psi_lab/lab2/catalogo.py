@@ -314,11 +314,12 @@ def mascara_extendida(imagen, medidas, sigma):
     return cierre(mascara, ee)
 
 
-def catalogo(imagen, haz, haz_primario):
+def catalogo(imagen, haz, haz_primario, umbral_sigma=UMBRAL_SIGMA):
     """Fuentes puntuales y emision extendida de un campo.
 
     Pasos: medir el haz y el ruido, restar el artefacto lineal, separar la emision
     extendida y detectar las fuentes puntuales fuera de ella.
+    umbral_sigma: deteccion de las puntuales, en unidades de sigma_mad.
 
     Devuelve (compactas, mascara): compactas es un arreglo (N, 3) con columnas
     y, x, flujo intrinseco, de mayor a menor flujo; mascara es booleana, con la
@@ -332,6 +333,6 @@ def catalogo(imagen, haz, haz_primario):
     # margen para no detectar fuentes en el borde de la emision extendida
     excluir = dilatacion(mascara, elemento_disco(max(1, round(fwhm / 2))))
     compactas = detectar_compactas(
-        sin_recta, haz, haz_primario, excluir=excluir, dudosos=franja
+        sin_recta, haz, haz_primario, umbral_sigma, excluir=excluir, dudosos=franja
     )
     return compactas, mascara
