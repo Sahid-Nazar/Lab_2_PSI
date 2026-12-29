@@ -168,6 +168,12 @@ def _pixel(y, x, forma):
     return tuple(np.clip(np.rint([y, x]).astype(int), 0, np.array(forma) - 1))
 
 
+def _correlacion(imagen, libre, d):
+    """Correlacion del ruido entre pixeles a d columnas, ambos en la region libre."""
+    pares = libre[:, d:] & libre[:, :-d]
+    return float(np.corrcoef(imagen[:, d:][pares], imagen[:, :-d][pares])[0, 1])
+
+
 def tabla_caracterizacion(campos, primario):
     """T1: ruido, umbrales, haz y haz primario de cada campo."""
     filas = []
@@ -179,6 +185,8 @@ def tabla_caracterizacion(campos, primario):
                 "sigma_imagen": float(c["sigma_total"]),
                 "sigma_region": float(c["sigma"]),
                 "pixeles_region": int(c["libre"].sum()),
+                "correlacion_1px": _correlacion(c["imagen"], c["libre"], 1),
+                "correlacion_4px": _correlacion(c["imagen"], c["libre"], 4),
                 "otsu": float(c["otsu"]),
                 "otsu_en_sigma": float(c["otsu"] / c["sigma"]),
                 "umbral_5_sigma": float(c["umbral"]),

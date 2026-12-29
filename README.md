@@ -66,6 +66,19 @@ los experimentos al azar; `--rapido` los reduce para probar.
 | `T7_comparacion.csv` | Limpieza iterativa frente a máximos locales |
 | `T8_sobre_recta.csv` | Fuentes sobre la recta, con y sin restarla |
 
+### Evaluación en escenas sintéticas
+
+`tests/lab2/robustez.py` genera miles de campos al azar y mide cuántos cumplen las condiciones del
+catálogo, el error del desplazamiento y el efecto de cambiar cada parámetro. Tarda varios minutos y
+no necesita datos.
+
+```bash
+python tests/lab2/robustez.py --salida resultados/tablas      # sin Docker
+docker compose run --rm tests python tests/lab2/robustez.py   # con Docker
+```
+
+`--rapido` usa muy pocas escenas, para comprobar que corre.
+
 ## Interfaz
 
 Las coordenadas son píxeles: eje 0 = `y` (fila), eje 1 = `x` (columna).
@@ -198,5 +211,6 @@ no aparecen filas falsas y se recupera al menos el 99 % de las fuentes de 8σ.
 
 ```
 src/psi_lab/lab2/   paquete del laboratorio
-tests/lab2/         pruebas unitarias y de integración
+tests/lab2/         pruebas unitarias y de integración, y la evaluación en escenas sintéticas
+informe/            informe del laboratorio (lab2.pdf)
 ```
