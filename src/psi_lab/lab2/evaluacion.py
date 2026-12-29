@@ -2,7 +2,13 @@
 
 import numpy as np
 
-from psi_lab.lab2.catalogo import UMBRAL_SIGMA, catalogo, inyectar, medir_haz
+from psi_lab.lab2.catalogo import (
+    UMBRAL_SIGMA,
+    catalogo,
+    detectar_compactas,
+    inyectar,
+    medir_haz,
+)
 from psi_lab.lab2.morfologia import dilatacion, elemento_disco
 from psi_lab.lab2.recta import quitar_recta
 from psi_lab.lab2.umbral import sigma_mad
@@ -13,6 +19,8 @@ ERROR_FLUJO_MAXIMO = 0.25
 # separacion, en FWHM, a las fuentes del campo y entre las inyectadas
 LEJOS_DE_DETECTADAS = 2.0
 ENTRE_INYECTADAS = 4.0
+# metodos que compara comparar_metodos
+METODOS = ("limpieza iterativa", "maximos locales")
 
 
 def iou(mascara, verdad):
@@ -45,7 +53,7 @@ def emparejar(compactas, fuentes, distancia=DISTANCIA_MAXIMA):
     return pares
 
 
-def _zona_libre(shape, compactas, ocupado, fwhm):
+def zona_libre(shape, compactas, ocupado, fwhm):
     """Pixeles donde se puede inyectar: lejos de fuentes, emision, recta y bordes."""
     libre = ~dilatacion(ocupado, elemento_disco(max(1, round(fwhm))))
     y, x = np.indices(shape)
@@ -96,7 +104,7 @@ def curva_inyeccion(
     sin_recta, franja, _ = quitar_recta(img, fwhm, sigma_mad(img))
     sigma = sigma_mad(sin_recta)
     originales, mascara = catalogo(img, haz, haz_primario, umbral_sigma)
-    libre = _zona_libre(img.shape, originales, mascara | franja, fwhm)
+    libre = zona_libre(img.shape, originales, mascara | franja, fwhm)
 
     rng = np.random.default_rng(semilla)
     tandas = [
@@ -156,3 +164,135 @@ def filas_en_ruido(haz, haz_primario, umbral_sigma=UMBRAL_SIGMA, n=50, semilla=0
         ruido = ruido_correlacionado(forma, fwhm, 1.0, rng)
         total += len(catalogo(ruido, haz, haz_primario, umbral_sigma)[0])
     return total / n
+
+
+def maximos_locales(imagen, haz_primario, umbral, excluir=None):
+    """Metodo de comparacion: cada maximo local sobre `umbral` es una fuente.
+
+    No resta el haz. Devuelve un arreglo (N, 3) con y, x y el valor del pixel
+    dividido por el haz primario, de mayor a menor.
+    """
+    img = np.asarray(imagen, dtype=np.float64)
+    alto, ancho = img.shape
+    ampliada = np.pad(img, 1, constant_values=-np.inf)
+    es_maximo = img > umbral
+    for i in (0, 1, 2):
+        for j in (0, 1, 2):
+            es_maximo &= img >= ampliada[i : i + alto, j : j + ancho]
+    if excluir is not None:
+        es_maximo &= ~np.asarray(excluir, dtype=bool)
+    filas = [(y, x, img[y, x] / haz_primario[y, x]) for y, x in np.argwhere(es_maximo)]
+    filas.sort(key=lambda f: -f[2])
+    return np.array(filas, dtype=np.float64).reshape(-1, 3)
+
+
+def _errores_de_flujo(compactas, fuentes, pares):
+    return [abs(compactas[j, 2] / fuentes[i][2] - 1) for i, j in pares]
+
+
+def comparar_metodos(haz, haz_primario, n=100, semilla=0, umbral_sigma=UMBRAL_SIGMA):
+    """Limpieza iterativa contra maximos locales en escenas de respuesta conocida.
+
+    Cada escena tiene ruido de sigma 1, una fuente dominante (60 a 90 sigma) y
+    cinco debiles (8 a 20 sigma). Devuelve, por metodo, los promedios por escena
+    de filas, filas de mas y fuentes perdidas, y la mediana del error de flujo.
+    """
+    medidas = medir_haz(haz)
+    forma = np.shape(haz_primario)
+    margen = max(1, round(medidas.fwhm))
+    libre = np.zeros(forma, bool)
+    libre[margen:-margen, margen:-margen] = True
+    rng = np.random.default_rng(semilla)
+    cuentas = {m: {"filas": 0, "de_mas": 0, "perdidas": 0, "errores": []} for m in METODOS}
+    for _ in range(n):
+        posiciones = _posiciones(libre, 6, 2.5 * medidas.fwhm, rng)
+        picos = [rng.uniform(60, 90), *rng.uniform(8, 20, 5)]
+        imagen = ruido_correlacionado(forma, medidas.fwhm, 1.0, rng)
+        fuentes = []
+        for (y, x), pico in zip(posiciones, picos, strict=True):
+            flujo = pico / haz_primario[round(float(y)), round(float(x))]
+            fuentes.append((y, x, flujo))
+            imagen = inyectar(imagen, haz, haz_primario, y, x, flujo)
+        tablas = (
+            catalogo(imagen, haz, haz_primario, umbral_sigma)[0],
+            maximos_locales(imagen, haz_primario, umbral_sigma * sigma_mad(imagen)),
+        )
+        for metodo, tabla in zip(METODOS, tablas, strict=True):
+            pares = emparejar(tabla, fuentes)
+            cuenta = cuentas[metodo]
+            cuenta["filas"] += len(tabla)
+            cuenta["de_mas"] += len(tabla) - len(pares)
+            cuenta["perdidas"] += len(fuentes) - len(pares)
+            cuenta["errores"] += _errores_de_flujo(tabla, fuentes, pares)
+    return [
+        {
+            "metodo": metodo,
+            "filas": c["filas"] / n,
+            "de_mas": c["de_mas"] / n,
+            "perdidas": c["perdidas"] / n,
+            "error_flujo": float(np.median(c["errores"])),
+        }
+        for metodo, c in cuentas.items()
+    ]
+
+
+def inyeccion_sobre_recta(imagen, haz, haz_primario, pico, n=100, semilla=0):
+    """Fuentes de brillo `pico` (en sigmas) puestas sobre la recta del campo.
+
+    Compara catalogo con la misma deteccion sin restar la recta. Devuelve un
+    diccionario por metodo (detectadas, flujo_ok, error_flujo mediano y filas de
+    mas por imagen), o una lista vacia si el campo no tiene recta.
+    """
+    img = np.asarray(imagen, dtype=np.float64)
+    medidas = medir_haz(haz)
+    fwhm = medidas.fwhm
+    sin_recta, _, recta = quitar_recta(img, fwhm, sigma_mad(img))
+    if recta is None:
+        return []
+    sigma = sigma_mad(sin_recta)
+    originales, mascara = catalogo(img, haz, haz_primario)
+    excluir = dilatacion(mascara, elemento_disco(max(1, round(fwhm / 2))))
+
+    rho, theta = recta
+    normal = np.array([np.sin(theta), np.cos(theta)])
+    y, x = np.indices(img.shape)
+    sobre = np.abs(y * normal[0] + x * normal[1] - rho) <= 0.5
+    candidatos = np.argwhere(zona_libre(img.shape, originales, mascara, fwhm) & sobre)
+    if len(candidatos) == 0:
+        return []
+
+    rng = np.random.default_rng(semilla)
+    cuentas = {
+        m: {"detectadas": 0, "flujo_ok": 0, "de_mas": 0, "errores": []}
+        for m in ("restando la recta", "sin restarla")
+    }
+    for _ in range(n):
+        punto = candidatos[rng.integers(len(candidatos))] + rng.uniform(-0.5, 0.5, 2)
+        # se proyecta sobre la recta
+        punto = punto - (punto @ normal - rho) * normal
+        fila, col = np.clip(np.rint(punto).astype(int), 0, np.array(img.shape) - 1)
+        fuente = (punto[0], punto[1], pico * sigma / haz_primario[fila, col])
+        con_fuente = inyectar(img, haz, haz_primario, *fuente)
+        tablas = (
+            catalogo(con_fuente, haz, haz_primario)[0],
+            detectar_compactas(con_fuente, haz, haz_primario, excluir=excluir),
+        )
+        for cuenta, tabla in zip(cuentas.values(), tablas, strict=True):
+            pares = emparejar(tabla, [fuente])
+            errores = _errores_de_flujo(tabla, [fuente], pares)
+            viejas = emparejar(tabla, originales, fwhm / 2)
+            cuenta["detectadas"] += len(pares)
+            cuenta["flujo_ok"] += sum(e <= ERROR_FLUJO_MAXIMO for e in errores)
+            cuenta["errores"] += errores
+            usadas = {j for _, j in pares} | {j for _, j in viejas}
+            cuenta["de_mas"] += len(tabla) - len(usadas)
+    return [
+        {
+            "metodo": metodo,
+            "detectadas": c["detectadas"] / n,
+            "flujo_ok": c["flujo_ok"] / n,
+            "error_flujo": float(np.median(c["errores"])) if c["errores"] else float("nan"),
+            "de_mas": c["de_mas"] / n,
+        }
+        for metodo, c in cuentas.items()
+    ]
