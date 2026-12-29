@@ -5,11 +5,26 @@
 Del píxel al catálogo: fuentes compactas y emisión extendida en imágenes de radio.
 Todo el cálculo usa solo NumPy; los FITS se leen con `astropy.io.fits`.
 
+- Informe: [`informe/lab2.pdf`](informe/lab2.pdf)
+- Las dos funciones del resultado esperado: `catalogo` y `estimar_desplazamiento`
+
+## Integrantes
+
+| Integrante | RUT | Usuario de GitHub | Rol |
+|---|---|---|---|
+| Sahid Nazar | por completar | Sahid-Nazar | Coordinación e integración |
+| por completar | por completar | por completar | por completar |
+| por completar | por completar | por completar | por completar |
+| por completar | por completar | por completar | por completar |
+| por completar | por completar | por completar | por completar |
+
 ## Instalación
 
-Requiere Python 3.11 o superior.
+Requiere Python 3.11 o superior. Para usar Docker basta con tener Docker con Compose.
 
 ```bash
+git clone https://github.com/Sahid-Nazar/Lab_2_PSI.git
+cd Lab_2_PSI
 python -m venv .venv
 .venv\Scripts\Activate.ps1    # Linux/macOS: source .venv/bin/activate
 pip install -e ".[dev]"
@@ -35,6 +50,18 @@ docker compose run --rm tests
 
 Los datos no se versionan. Se descomprime el zip del curso en `data/`, o se indica otra carpeta.
 
+Uso desde Python:
+
+```python
+from psi_lab.lab2.catalogo import catalogo
+from psi_lab.lab2.datos import cargar
+from psi_lab.lab2.geometria import estimar_desplazamiento
+
+datos = cargar("data")
+compactas, mascara = catalogo(datos["campo_a"], datos["haz"], datos["haz_primario"])
+dy, dx = estimar_desplazamiento(datos["campo_a"], datos["campo_a_ep2"])
+```
+
 Sin Docker:
 
 ```bash
@@ -50,7 +77,7 @@ LAB2_DATOS=/ruta/a/los/fits docker compose run --rm lab2               # Linux/m
 $env:LAB2_DATOS="C:\ruta\a\los\fits"; docker compose run --rm lab2     # PowerShell
 ```
 
-El comando escribe en `resultados/figuras` y `resultados/tablas`. Tarda unos minutos, casi todo en
+El comando escribe en `resultados/figuras` y `resultados/tablas`. Tarda unos 2 minutos, casi todo en
 los experimentos al azar; `--rapido` los reduce para probar.
 
 | Salida | Contenido |
@@ -169,10 +196,10 @@ la contiene. Las máscaras pueden venir como booleanos o como ceros y unos.
 |---|---|---|
 | `medir_haz(haz)` | `haz` 2D con el pico en el centro del lóbulo principal | `Haz(fwhm, radio_lobulos, amplitud_lobulos, estampa)`: píxeles, píxeles, fracción del pico y recorte del haz |
 | `inyectar(imagen, haz, haz_primario, y, x, flujo)` | Imagen y haz primario de igual forma; `(y, x)` en píxeles, puede ser fraccionario; `flujo` intrínseco en Jy/beam | Copia de `imagen` (`float64`) con la fuente agregada, de pico `flujo * P(y, x)` |
-| `detectar_compactas(imagen, haz, haz_primario, umbral_sigma=5.0, excluir=None, dudosos=None)` | `excluir`: máscara booleana donde no se buscan fuentes; `dudosos`: píxeles poco confiables (franja de la recta) | Arreglo `(N, 3)` con `y`, `x`, flujo intrínseco, de mayor a menor flujo; `(0, 3)` si no hay |
+| `detectar_compactas(imagen, haz, haz_primario, umbral_sigma=5.0, excluir=None, dudosos=None)` | `excluir`: máscara booleana donde no se buscan fuentes; `dudosos`: píxeles poco confiables (franja de la recta) | Arreglo `float64` `(N, 3)` con `y`, `x` (píxeles) y flujo intrínseco (Jy/beam), de mayor a menor flujo; `(0, 3)` si no hay |
 | `mascara_extendida(imagen, medidas, sigma)` | `medidas`: salida de `medir_haz`; `sigma` del ruido | Máscara booleana de la emisión extendida |
 | `medir_regiones(imagen, medidas, sigma)` | Igual que `mascara_extendida` | Lista de `(region, area, area_puntual)` en píxeles: el descriptor de tamaño |
-| `catalogo(imagen, haz, haz_primario, umbral_sigma=5.0)` | Tres arreglos 2D; imagen y haz primario de igual forma | `(compactas, mascara)`: arreglo `(N, 3)` como el de arriba y máscara booleana con la forma de `imagen` |
+| `catalogo(imagen, haz, haz_primario, umbral_sigma=5.0)` | Tres arreglos 2D; imagen y haz primario de igual forma | `(compactas, mascara)`: arreglo `float64` `(N, 3)` con `y`, `x` (píxeles) y flujo intrínseco (Jy/beam), de mayor a menor flujo, y máscara booleana de la emisión extendida con la forma de `imagen` |
 
 `detectar_compactas` toma el máximo del residuo, ajusta posición y amplitud del haz, lo resta con sus
 lóbulos y repite hasta bajar de `umbral_sigma * sigma_mad`. El ajuste pondera los píxeles según la
@@ -213,4 +240,7 @@ no aparecen filas falsas y se recupera al menos el 99 % de las fuentes de 8σ.
 src/psi_lab/lab2/   paquete del laboratorio
 tests/lab2/         pruebas unitarias y de integración, y la evaluación en escenas sintéticas
 informe/            informe del laboratorio (lab2.pdf)
+compose.yaml        servicios tests y lab2
+Dockerfile          imagen en etapas: pruebas y ejecución
+.github/workflows/  integración continua: lint, pruebas en 3.11 a 3.13 y Docker
 ```
